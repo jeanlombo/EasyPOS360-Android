@@ -2,6 +2,6 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.acg.easypos360'
     compileSdk 35
-    defaultConfig { applicationId 'com.acg.easypos360'; minSdk 23; targetSdk 35; versionCode 11; versionName '0.9c-logo' }
+    defaultConfig { applicationId 'com.acg.easypos360'; minSdk 23; targetSdk 35; versionCode 12; versionName '0.9d2' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
