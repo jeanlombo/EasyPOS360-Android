@@ -1,0 +1,80 @@
+package com.acg.easypos360;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothSocket;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.*;
+import android.widget.*;
+import android.view.View;
+import org.json.JSONTokener;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public class MainActivity extends Activity {
+    private WebView web;
+    private TextView status;
+    private Uri server;
+    private String pendingTicket;
+    private int pendingWidth=58;
+    private boolean selecting=false;
+    private final AtomicBoolean printing=new AtomicBoolean(false);
+    private final UUID spp=UUID.fromString("00001101-0000-1000-8000-00805f9b34fb");
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final int navy=Color.rgb(16,45,66), teal=Color.rgb(8,125,113);
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    @Override public void onCreate(Bundle state){
+        super.onCreate(state);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.WHITE);
+        if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets x=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);return i;});
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),dp(6),dp(12),dp(6));brand.setBackgroundColor(navy);
+        TextView name=new TextView(this);name.setText("EasyPOS 360  ·  JdeL SARL");name.setTextSize(18);name.setTextColor(Color.WHITE);brand.addView(name);
+        status=new TextView(this);status.setText("Configurer le serveur pour commencer");status.setTextSize(12);status.setTextColor(0xffbbd8e2);brand.addView(status);root.addView(brand);
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setBackgroundColor(teal);toolbar.setPadding(dp(3),0,dp(3),0);
+        addButton(toolbar,"Serveur",v->configure());addButton(toolbar,"Ticket",v->widthDialog(false));addButton(toolbar,"Test BT",v->widthDialog(true));addButton(toolbar,"↻",v->{if(server!=null)web.reload();else configure();});root.addView(toolbar);
+        web=new WebView(this);WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setCacheMode(WebSettings.LOAD_NO_CACHE);w.setUserAgentString(w.getUserAgentString()+" EasyPOS360Android/0.8");
+        CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){if(!req.isForMainFrame())return true;return navigate(req.getUrl());}
+            @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return navigate(Uri.parse(url));}
+            @Override public void onPageFinished(WebView v,String url){if(allowed(Uri.parse(url))){CookieManager.getInstance().flush();if(!loadFailed)status.setText("Serveur : "+server.getHost());}}
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){loadFailed=false;status.setText("Connexion…");}
+            @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()){loadFailed=true;status.setText("Connexion indisponible · vérifier le réseau / serveur");}}
+            @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()){loadFailed=true;status.setText("Erreur serveur HTTP "+e.getStatusCode());}}
+            @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();loadFailed=true;status.setText("Certificat HTTPS invalide · connexion refusée");}
+        });
+        root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        String saved=getPreferences(0).getString("server","");if(saved.isEmpty()||!valid(Uri.parse(saved)))configure();else {server=Uri.parse(saved);if(state==null||web.restoreState(state)==null)web.loadUrl(saved);}
+    }
+    private boolean loadFailed=false;
+    private void addButton(LinearLayout bar,String label,View.OnClickListener listener){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(3),0,dp(3),0);b.setOnClickListener(listener);bar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
+    private boolean navigate(Uri u){if("easypos360".equals(u.getScheme())){if("print".equals(u.getHost())&&("/58".equals(u.getPath())||"/80".equals(u.getPath()))){readTicket("/80".equals(u.getPath())?80:58);}return true;}return !allowed(u);}
+    private int port(Uri u){return u.getPort()!=-1?u.getPort():("https".equals(u.getScheme())?443:80);}
+    private boolean sameOrigin(Uri a,Uri b){return a!=null&&b!=null&&a.getScheme()!=null&&a.getScheme().equalsIgnoreCase(b.getScheme())&&a.getHost()!=null&&a.getHost().equalsIgnoreCase(b.getHost())&&port(a)==port(b)&&b.getUserInfo()==null;}
+    private boolean allowed(Uri u){return sameOrigin(server,u);}
+    private boolean valid(Uri u){String h=u.getHost();if(h==null||u.getUserInfo()!=null||u.getFragment()!=null||u.getQuery()!=null||u.getPort()>65535||u.getPort()==0)return false;if("https".equals(u.getScheme()))return true;if(!"http".equals(u.getScheme()))return false;String[] oct=h.split("\\.",-1);if(oct.length!=4)return false;int[] n=new int[4];try{for(int i=0;i<4;i++){if(!oct[i].matches("[0-9]{1,3}"))return false;n[i]=Integer.parseInt(oct[i]);if(n[i]>255)return false;}}catch(Exception ex){return false;}return n[0]==10||(n[0]==192&&n[1]==168)||(n[0]==172&&n[1]>=16&&n[1]<=31);}
+    private void configure(){EditText e=new EditText(this);e.setSingleLine(true);e.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);e.setHint("https://pos.exemple.com/");if(server!=null)e.setText(server.toString());AlertDialog d=new AlertDialog.Builder(this).setTitle("Serveur EasyPOS 360").setMessage("HTTPS en production. HTTP uniquement pour le réseau local de test. Ne changez pas d’adresse après activation sans raison.").setView(e).setNegativeButton("Annuler",null).setPositiveButton("Connecter",null).create();d.setOnShowListener(x->d.getButton(-1).setOnClickListener(v->{Uri u=Uri.parse(e.getText().toString().trim());if(!valid(u)){e.setError("Adresse HTTPS ou IPv4 privée valide requise");return;}d.dismiss();if(server!=null&&!sameOrigin(server,u)){new AlertDialog.Builder(this).setTitle("Changer de serveur ?").setMessage("L’ancienne activation est liée à son adresse. Vous devrez peut-être demander un nouveau code.").setNegativeButton("Annuler",null).setPositiveButton("Changer",(a,b)->connect(u)).show();}else connect(u);}));d.show();}
+    private void connect(Uri u){server=u;getPreferences(0).edit().putString("server",u.toString()).apply();web.loadUrl(u.toString());}
+    private void widthDialog(boolean test){new AlertDialog.Builder(this).setTitle(test?"Test de l’imprimante":"Largeur du ticket").setItems(new String[]{"58 mm","80 mm"},(d,n)->{int width=n==0?58:80;if(test)prepare("EASYPOS 360\nJdeL SARL\nTEST IMPRIMANTE "+width+" mm\n--------------------------------\nCeci n’est pas une vente.\nUSD / CDF\nMerci !",width);else readTicket(width);}).setNegativeButton("Annuler",null).show();}
+    private void readTicket(int width){String url=web.getUrl();if(url==null||!allowed(Uri.parse(url))||!"receipt".equals(Uri.parse(url).getQueryParameter("page"))){toast("Ouvrez un ticket de vente avant d’imprimer.");return;}web.evaluateJavascript("(function(){var r=document.getElementById('receipt');if(!r||!r.dataset.ticketId)return null;return Array.from(r.children).map(function(el){if(el.tagName==='TABLE'){return Array.from(el.querySelectorAll('tr')).map(function(tr){return Array.from(tr.cells).map(function(c){return c.innerText.replace(/\\s+/g,' ').trim();}).join(' | ');}).join('\\n');}return el.innerText;}).join('\\n');})()",raw->{try{if(!url.equals(web.getUrl()))return;Object o=new JSONTokener(raw).nextValue();if(!(o instanceof String)||((String)o).trim().isEmpty()){toast("Ticket indisponible.");return;}prepare((String)o,width);}catch(Exception ex){toast("Lecture du ticket impossible.");}});}
+    private void prepare(String ticket,int width){if(selecting||printing.get()){toast("Une impression est déjà en cours.");return;}pendingTicket=ticket;pendingWidth=width;if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},12);return;}choosePrinter();}
+    @Override public void onRequestPermissionsResult(int req,String[] perms,int[] results){super.onRequestPermissionsResult(req,perms,results);if(req==12&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)choosePrinter();else if(req==12)toast("Autorisation Appareils à proximité nécessaire.");}
+    private void choosePrinter(){if(selecting||printing.get()||pendingTicket==null)return;try{BluetoothManager bm=getSystemService(BluetoothManager.class);BluetoothAdapter a=bm==null?null:bm.getAdapter();if(a==null||!a.isEnabled()){toast("Activez le Bluetooth dans les réglages Android.");return;}ArrayList<BluetoothDevice> devices=new ArrayList<>(a.getBondedDevices());if(devices.isEmpty()){toast("Associez d’abord l’imprimante dans les réglages Bluetooth.");return;}String[] names=new String[devices.size()];for(int j=0;j<names.length;j++){BluetoothDevice d=devices.get(j);names[j]=d.getName()+" · "+d.getAddress();}String ticket=pendingTicket;int width=pendingWidth;selecting=true;AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Imprimer "+width+" mm · choisissez l’imprimante SPP").setItems(names,(d,n)->send(devices.get(n),ticket,width)).setNegativeButton("Annuler",null).create();dialog.setOnDismissListener(d->selecting=false);dialog.show();}catch(SecurityException ex){toast("Autorisation Bluetooth refusée.");}}
+    private void send(BluetoothDevice device,String ticket,int width){if(!printing.compareAndSet(false,true))return;status.setText("Envoi du ticket…");new Thread(()->{BluetoothSocket socket=null;Runnable timeout=null;try{byte[] bytes=TicketFormatter.encode(ticket,width);socket=device.createRfcommSocketToServiceRecord(spp);final BluetoothSocket target=socket;timeout=()->{try{target.close();}catch(Exception ignored){}};handler.postDelayed(timeout,20000);socket.connect();OutputStream out=socket.getOutputStream();out.write(bytes);out.flush();runOnUiThread(()->{status.setText("Données envoyées · vérifier le papier");toast("Ticket envoyé, vérifiez l’impression physique.");});}catch(Exception ex){runOnUiThread(()->{status.setText("Impression non confirmée");toast("Échec ou impression partielle possible. Vérifiez le papier avant de réessayer.");});}finally{if(timeout!=null)handler.removeCallbacks(timeout);if(socket!=null)try{socket.close();}catch(Exception ignored){}printing.set(false);}}).start();}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    @Override protected void onPause(){super.onPause();CookieManager.getInstance().flush();}
+    @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);web.saveState(b);}
+    @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+}
