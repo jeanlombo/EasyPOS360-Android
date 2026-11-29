@@ -18,6 +18,8 @@ import android.webkit.*;
 import android.widget.*;
 import android.view.View;
 import org.json.JSONTokener;
+import org.json.JSONObject;
+import java.util.Locale;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.UUID;
@@ -25,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private DraftStore draftStore;
     private TextView status;
     private Uri server;
     private String pendingTicket;
@@ -37,15 +40,34 @@ public class MainActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        draftStore=new DraftStore(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.WHITE);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets x=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);return i;});
         LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),dp(6),dp(12),dp(6));brand.setBackgroundColor(navy);
         TextView name=new TextView(this);name.setText("EasyPOS 360  ·  JdeL SARL");name.setTextSize(18);name.setTextColor(Color.WHITE);brand.addView(name);
         status=new TextView(this);status.setText("Configurer le serveur pour commencer");status.setTextSize(12);status.setTextColor(0xffbbd8e2);brand.addView(status);root.addView(brand);
         LinearLayout toolbar=new LinearLayout(this);toolbar.setBackgroundColor(teal);toolbar.setPadding(dp(3),0,dp(3),0);
-        addButton(toolbar,"Serveur",v->configure());addButton(toolbar,"Ticket",v->widthDialog(false));addButton(toolbar,"Test BT",v->widthDialog(true));addButton(toolbar,"↻",v->{if(server!=null)web.reload();else configure();});root.addView(toolbar);
-        web=new WebView(this);WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setCacheMode(WebSettings.LOAD_NO_CACHE);w.setUserAgentString(w.getUserAgentString()+" EasyPOS360Android/0.8");
+        addButton(toolbar,"Serveur",v->configure());addButton(toolbar,"Ticket",v->widthDialog(false));addButton(toolbar,"Test BT",v->widthDialog(true));addButton(toolbar,"Paniers",v->showLocalDrafts());addButton(toolbar,"↻",v->{if(server!=null)web.reload();else configure();});root.addView(toolbar);
+        web=new WebView(this);WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setCacheMode(WebSettings.LOAD_NO_CACHE);w.setUserAgentString(w.getUserAgentString()+" EasyPOS360Android/0.9b");
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        web.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onJsPrompt(WebView view,String url,String message,String value,JsPromptResult result){
+                if(!"easypos-drafts-v1".equals(message)){result.cancel();return true;}
+                try {
+                    Uri u=Uri.parse(url);
+                    if(!allowed(u)||!"pos".equals(u.getQueryParameter("page"))||!appPath(u).equals(appPath(server)))throw new SecurityException("Page non autorisée.");
+                    if(value==null||value.length()>1800000)throw new IllegalArgumentException("Requête trop volumineuse.");
+                    JSONObject request=new JSONObject(value);String scope=request.getString("scope");
+                    if(!scope.matches("[1-9][0-9]{0,18}:[1-9][0-9]{0,18}:[1-9][0-9]{0,18}"))throw new SecurityException("Périmètre invalide.");
+                    String op=request.getString("op"), key=serverKey(u);JSONObject reply=new JSONObject().put("ok",true);
+                    if("read".equals(op)){String raw=draftStore.read(key,scope);reply.put("raw",raw==null?JSONObject.NULL:raw);}
+                    else if("write".equals(op)){if(!request.has("expected"))throw new IllegalArgumentException("Version manquante.");draftStore.write(key,scope,request.isNull("expected")?null:request.getString("expected"),request.getString("raw"));}
+                    else throw new IllegalArgumentException("Action inconnue.");
+                    result.confirm(reply.toString());
+                }catch(Exception ex){try{result.confirm(new JSONObject().put("ok",false).put("message","Stockage SQLite indisponible ou conflit. Réessayez sans recréer le panier.").toString());}catch(Exception ignored){result.cancel();}}
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){if(!req.isForMainFrame())return true;return navigate(req.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return navigate(Uri.parse(url));}
@@ -57,6 +79,13 @@ public class MainActivity extends Activity {
         });
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         String saved=getPreferences(0).getString("server","");if(saved.isEmpty()||!valid(Uri.parse(saved)))configure();else {server=Uri.parse(saved);if(state==null||web.restoreState(state)==null)web.loadUrl(saved);}
+    }
+    private String appPath(Uri u){String p=u.getPath();if(p==null)p="";if(p.endsWith("/index.php"))p=p.substring(0,p.length()-10);while(p.endsWith("/"))p=p.substring(0,p.length()-1);return p;}
+    private String serverKey(Uri u){return u.getScheme().toLowerCase(Locale.ROOT)+"://"+u.getHost().toLowerCase(Locale.ROOT)+":"+port(u)+appPath(u);}
+    private void showLocalDrafts(){
+        if(server==null){toast("Configurez d’abord le serveur.");return;}
+        try {int n=draftStore.count(serverKey(server));new AlertDialog.Builder(this).setTitle("Paniers sauvegardés sur cet appareil").setMessage(n+" panier(s) dans SQLite pour ce serveur. Aucun paiement hors ligne. Pour consulter ou confirmer les paniers, reconnectez-vous à la caisse avec le même compte et la même licence. Les anciens paniers web sont importés lors de l’ouverture de la caisse.").setPositiveButton("Fermer",null).show();}
+        catch(Exception ex){toast("Lecture SQLite impossible. Ne supprimez pas les données de l’application.");}
     }
     private boolean loadFailed=false;
     private void addButton(LinearLayout bar,String label,View.OnClickListener listener){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(3),0,dp(3),0);b.setOnClickListener(listener);bar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
@@ -74,6 +103,7 @@ public class MainActivity extends Activity {
     private void choosePrinter(){if(selecting||printing.get()||pendingTicket==null)return;try{BluetoothManager bm=getSystemService(BluetoothManager.class);BluetoothAdapter a=bm==null?null:bm.getAdapter();if(a==null||!a.isEnabled()){toast("Activez le Bluetooth dans les réglages Android.");return;}ArrayList<BluetoothDevice> devices=new ArrayList<>(a.getBondedDevices());if(devices.isEmpty()){toast("Associez d’abord l’imprimante dans les réglages Bluetooth.");return;}String[] names=new String[devices.size()];for(int j=0;j<names.length;j++){BluetoothDevice d=devices.get(j);names[j]=d.getName()+" · "+d.getAddress();}String ticket=pendingTicket;int width=pendingWidth;selecting=true;AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Imprimer "+width+" mm · choisissez l’imprimante SPP").setItems(names,(d,n)->send(devices.get(n),ticket,width)).setNegativeButton("Annuler",null).create();dialog.setOnDismissListener(d->selecting=false);dialog.show();}catch(SecurityException ex){toast("Autorisation Bluetooth refusée.");}}
     private void send(BluetoothDevice device,String ticket,int width){if(!printing.compareAndSet(false,true))return;status.setText("Envoi du ticket…");new Thread(()->{BluetoothSocket socket=null;Runnable timeout=null;try{byte[] bytes=TicketFormatter.encode(ticket,width);socket=device.createRfcommSocketToServiceRecord(spp);final BluetoothSocket target=socket;timeout=()->{try{target.close();}catch(Exception ignored){}};handler.postDelayed(timeout,20000);socket.connect();OutputStream out=socket.getOutputStream();out.write(bytes);out.flush();runOnUiThread(()->{status.setText("Données envoyées · vérifier le papier");toast("Ticket envoyé, vérifiez l’impression physique.");});}catch(Exception ex){runOnUiThread(()->{status.setText("Impression non confirmée");toast("Échec ou impression partielle possible. Vérifiez le papier avant de réessayer.");});}finally{if(timeout!=null)handler.removeCallbacks(timeout);if(socket!=null)try{socket.close();}catch(Exception ignored){}printing.set(false);}}).start();}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    @Override protected void onDestroy(){if(draftStore!=null)draftStore.close();super.onDestroy();}
     @Override protected void onPause(){super.onPause();CookieManager.getInstance().flush();}
     @Override protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);web.saveState(b);}
     @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
