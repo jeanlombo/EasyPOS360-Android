@@ -1,4 +1,4 @@
-# EasyPOS 360 V0.9b — JdeL SARL (pilote SQLite)
+# EasyPOS 360 V0.9c — JdeL SARL (pilote SQLite)
 
 **Avant la mise à jour :** confirmer tous les paniers en attente des deux téléphones. Ne pas effacer les données. Garder le premier téléphone sur V0.8, tester le second. En cas de refus Android de la mise à jour (signature debug différente), ne désinstaller qu'après vérification de zéro brouillon et prévoir une réactivation. Conserver le même serveur, compte et terminal si la mise à jour en place réussit.
 
@@ -18,7 +18,7 @@ Projet Android natif Java, minSdk 23 (Android 6), compile/target 35, JDK 17, AGP
    git remote add origin https://github.com/VOTRE-COMPTE/EasyPOS360-Android.git
    git push -u origin main
    ```
-3. Dans GitHub > Actions > EasyPOS 360 - Generer APK Android, lancer Run workflow si nécessaire. Dans le résultat réussi > Artifacts, télécharger EasyPOS360-V0.9b-APK, extraire EasyPOS360-V0.9b-debug.apk et installer sur Android. Une APK debug est destinée aux essais : les clés debug des runners peuvent changer entre compilations. Pour distribuer des mises à jour sans désinstallation, générer une APK release signée par une clé JdeL stable, sauvegardée hors dépôt. Ne pas désinstaller une application activée sans prévoir un nouveau code.
+3. Dans GitHub > Actions > EasyPOS 360 - Generer APK Android, lancer Run workflow si nécessaire. Dans le résultat réussi > Artifacts, télécharger EasyPOS360-V0.9c-APK, extraire EasyPOS360-V0.9c-debug.apk et installer sur Android. Une APK debug est destinée aux essais : les clés debug des runners peuvent changer entre compilations. Pour distribuer des mises à jour sans désinstallation, générer une APK release signée par une clé JdeL stable, sauvegardée hors dépôt. Ne pas désinstaller une application activée sans prévoir un nouveau code.
 
 ## Compiler localement (facultatif)
 Ouvrir ce dossier dans Android Studio, choisir JDK 17, installer SDK API 35 et Gradle 8.9 si nécessaire. Utiliser Gradle assembleDebug (Gradle 8.9 installé) ; le projet ne contient pas de wrapper binaire. APK : app/build/outputs/apk/debug/app-debug.apk.
@@ -34,3 +34,6 @@ Associer l'imprimante dans les réglages Bluetooth Android. Dans APK > Test BT, 
 
 ## Limites
 Application en ligne pour la confirmation des ventes ; les brouillons sont stockés localement. HTTPS exigé en production, HTTP IP privée réservé aux essais. Le contrôle de licence est lié à la WebView (cookie), non au numéro de série matériel. Pas de compilation Android ni de test sur imprimante physique réalisé ici. Test Java autonome de formatage : `bash checks/test-ticket.sh`.
+
+## V0.9c — Catalogue hors ligne
+Compiler avec le workflow fourni; artifact EasyPOS360-V0.9c-APK. Mettre à jour le serveur PHP V0.9c. Ouvrir Caisse / Vente avec une boutique et un terminal actif pour copier le catalogue. Le bouton Catalogue hors ligne permet ensuite de composer et sauvegarder un panier même après redémarrage sans réseau. Voir GUIDE-V0.9c.txt dans le projet complet. Le stock n'est pas réservé, le catalogue expire après 24h, aucun encaissement ni ticket hors ligne. Quantités entières USD uniquement dans le catalogue natif. Le dernier compte autorisé est utilisé pour préparer les brouillons; pas d'authentification locale indépendante. Déconnexion explicite efface la copie catalogue, pas les brouillons. Test sur appareil requis. Confirmer tous les brouillons avant désinstallation. Migration SQLite v1 vers v2 sans suppression de la table drafts. Test autonome : bash checks/test-catalog.sh.

@@ -47,11 +47,13 @@ public class MainActivity extends Activity {
         TextView name=new TextView(this);name.setText("EasyPOS 360  ·  JdeL SARL");name.setTextSize(18);name.setTextColor(Color.WHITE);brand.addView(name);
         status=new TextView(this);status.setText("Configurer le serveur pour commencer");status.setTextSize(12);status.setTextColor(0xffbbd8e2);brand.addView(status);root.addView(brand);
         LinearLayout toolbar=new LinearLayout(this);toolbar.setBackgroundColor(teal);toolbar.setPadding(dp(3),0,dp(3),0);
-        addButton(toolbar,"Serveur",v->configure());addButton(toolbar,"Ticket",v->widthDialog(false));addButton(toolbar,"Test BT",v->widthDialog(true));addButton(toolbar,"Paniers",v->showLocalDrafts());addButton(toolbar,"↻",v->{if(server!=null)web.reload();else configure();});root.addView(toolbar);
-        web=new WebView(this);WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setCacheMode(WebSettings.LOAD_NO_CACHE);w.setUserAgentString(w.getUserAgentString()+" EasyPOS360Android/0.9b");
+        addButton(toolbar,"Serveur",v->configure());addButton(toolbar,"Ticket",v->widthDialog(false));addButton(toolbar,"Test BT",v->widthDialog(true));addButton(toolbar,"↻",v->{if(server!=null)web.reload();else configure();});root.addView(toolbar);
+        LinearLayout localBar=new LinearLayout(this);localBar.setBackgroundColor(teal);addButton(localBar,"Catalogue hors ligne",v->showCatalog());addButton(localBar,"Paniers",v->showLocalDrafts());root.addView(localBar);
+        web=new WebView(this);WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setCacheMode(WebSettings.LOAD_NO_CACHE);w.setUserAgentString(w.getUserAgentString()+" EasyPOS360Android/0.9c");
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onJsPrompt(WebView view,String url,String message,String value,JsPromptResult result){
+                if("easypos-catalog-v1".equals(message)){handleCatalogPrompt(url,value,result);return true;}
                 if(!"easypos-drafts-v1".equals(message)){result.cancel();return true;}
                 try {
                     Uri u=Uri.parse(url);
@@ -86,6 +88,24 @@ public class MainActivity extends Activity {
         if(server==null){toast("Configurez d’abord le serveur.");return;}
         try {int n=draftStore.count(serverKey(server));new AlertDialog.Builder(this).setTitle("Paniers sauvegardés sur cet appareil").setMessage(n+" panier(s) dans SQLite pour ce serveur. Aucun paiement hors ligne. Pour consulter ou confirmer les paniers, reconnectez-vous à la caisse avec le même compte et la même licence. Les anciens paniers web sont importés lors de l’ouverture de la caisse.").setPositiveButton("Fermer",null).show();}
         catch(Exception ex){toast("Lecture SQLite impossible. Ne supprimez pas les données de l’application.");}
+    }
+    private void handleCatalogPrompt(String url,String value,JsPromptResult result){
+        try{
+            Uri u=Uri.parse(url);if(!allowed(u)||!appPath(u).equals(appPath(server)))throw new SecurityException("Page non autorisée.");
+            if(value==null||value.length()>1800000)throw new IllegalArgumentException("Catalogue trop volumineux.");
+            JSONObject req=new JSONObject(value);String scope=req.getString("scope"),op=req.getString("op"),key=serverKey(u);
+            if(!scope.isEmpty()&&!scope.matches("[1-9][0-9]{0,18}:[1-9][0-9]{0,18}:[1-9][0-9]{0,18}"))throw new SecurityException("Périmètre invalide.");
+            if("scope".equals(op))draftStore.restrictCatalog(key,scope);
+            else if("cache".equals(op)&&!scope.isEmpty()&&"pos".equals(u.getQueryParameter("page"))){
+                if(draftStore.read(key,scope)==null)throw new IllegalStateException("Paniers non initialisés.");
+                JSONObject payload=new JSONObject().put("name",req.getString("name")).put("products",req.getJSONArray("products"));draftStore.cacheCatalog(key,scope,payload.toString());
+            }else throw new IllegalArgumentException("Action non autorisée.");
+            result.confirm(new JSONObject().put("ok",true).toString());
+        }catch(Exception ex){try{result.confirm(new JSONObject().put("ok",false).put("message","Catalogue local non actualisé. Vérifiez le compte, la taille du catalogue et la licence.").toString());}catch(Exception ignored){result.cancel();}}
+    }
+    private void showCatalog(){
+        if(server==null){toast("Configurez le serveur.");return;}
+        try{String key=serverKey(server);JSONObject data=draftStore.catalog(key);if(data==null||!CatalogMath.fresh(data.getLong("savedAt"),System.currentTimeMillis())){new AlertDialog.Builder(this).setTitle("Catalogue indisponible").setMessage("Connectez-vous à une boutique avec un terminal actif, puis ouvrez Caisse / Vente en ligne. Le catalogue local est valable 24 heures et ne permet pas d’encaisser.").setPositiveButton("Fermer",null).show();return;}new OfflineCatalog(this,draftStore,key,data).show();}catch(Exception ex){toast("Impossible de lire le catalogue local. Ne supprimez pas les données.");}
     }
     private boolean loadFailed=false;
     private void addButton(LinearLayout bar,String label,View.OnClickListener listener){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(3),0,dp(3),0);b.setOnClickListener(listener);bar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
