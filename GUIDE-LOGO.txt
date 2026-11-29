@@ -1,0 +1,1 @@
+Mise à jour graphique uniquement, base Android V0.9c. Confirmer tous les paniers avant remplacement. Conserver package com.acg.easypos360. APK debug : une signature différente peut nécessiter une désinstallation et réactivation. Copier les fichiers dans le dépôt GitHub à la racine, y compris .github/workflows/build-apk.yml. Compiler puis télécharger EasyPOS360-V0.9c-Logo-APK.

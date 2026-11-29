@@ -43,9 +43,11 @@ public class MainActivity extends Activity {
         draftStore=new DraftStore(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(Color.WHITE);
         if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets x=i.getInsets(android.view.WindowInsets.Type.systemBars());v.setPadding(x.left,x.top,x.right,x.bottom);return i;});
-        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(12),dp(6),dp(12),dp(6));brand.setBackgroundColor(navy);
+        LinearLayout brandRow=new LinearLayout(this);brandRow.setGravity(android.view.Gravity.CENTER_VERTICAL);brandRow.setPadding(dp(10),dp(5),dp(10),dp(5));brandRow.setBackgroundColor(navy);
+        ImageView brandIcon=new ImageView(this);brandIcon.setImageResource(R.drawable.easypos_brand_icon);brandIcon.setContentDescription("Logo EasyPOS 360");brandIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);brandRow.addView(brandIcon,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        LinearLayout brand=new LinearLayout(this);brand.setOrientation(LinearLayout.VERTICAL);brand.setPadding(dp(9),0,0,0);brandRow.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         TextView name=new TextView(this);name.setText("EasyPOS 360  ·  JdeL SARL");name.setTextSize(18);name.setTextColor(Color.WHITE);brand.addView(name);
-        status=new TextView(this);status.setText("Configurer le serveur pour commencer");status.setTextSize(12);status.setTextColor(0xffbbd8e2);brand.addView(status);root.addView(brand);
+        status=new TextView(this);status.setText("Configurer le serveur pour commencer");status.setTextSize(12);status.setTextColor(0xffbbd8e2);brand.addView(status);root.addView(brandRow);
         LinearLayout toolbar=new LinearLayout(this);toolbar.setBackgroundColor(teal);toolbar.setPadding(dp(3),0,dp(3),0);
         addButton(toolbar,"Serveur",v->configure());addButton(toolbar,"Ticket",v->widthDialog(false));addButton(toolbar,"Test BT",v->widthDialog(true));addButton(toolbar,"↻",v->{if(server!=null)web.reload();else configure();});root.addView(toolbar);
         LinearLayout localBar=new LinearLayout(this);localBar.setBackgroundColor(teal);addButton(localBar,"Catalogue hors ligne",v->showCatalog());addButton(localBar,"Paniers",v->showLocalDrafts());root.addView(localBar);
