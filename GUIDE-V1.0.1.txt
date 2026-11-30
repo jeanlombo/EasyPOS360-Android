@@ -1,0 +1,24 @@
+EASYPOS 360 1.0.1 — Correctif de navigation et identité visuelle
+
+Appliquer d'abord le ZIP Web, sans migration SQL ni réinstallation Android.
+Sauvegarder le projet, puis copier les dossiers app et public du ZIP dans
+C:\xampp\htdocs\EasyPOS360 en acceptant le remplacement des 5 fichiers.
+Le fichier config.php n'est pas inclus. Base et journaux inchangés.
+Dans l'APK 1.0 existante, garder le même serveur et le POS d'origine. Actualiser
+avec le bouton ↻. Après connexion vendeur, l'URL canonique est
+index.php?page=offline_day. Commencer / ouvrir la caisse reprend le journal
+local existant ou retente l'importation avec sa clé initiale, sans le recréer.
+Le bouton Caisse dans la barre Android permet aussi de reprendre un journal
+local déjà importé. Si aucun journal local n'est disponible, remettre le réseau,
+utiliser le POS et le compte d'origine, puis réessayer l'ouverture. Ne jamais
+forcer le déverrouillage, révoquer, supprimer les données ou désinstaller.
+
+APK graphique facultative : après clôture Z et synchronisation confirmée, remplacer
+les sources GitHub (y compris .github/workflows/build-apk.yml). Compiler et installer
+EasyPOS360-V1.0.1-pilote-debug.apk. En cas de signature incompatible, ne pas
+ désinstaller tant qu'il existe une opération locale non synchronisée. Même
+identifiant Android et même schéma SQLite, aucune migration SQL.
+
+Contrôles locaux : 7 tests de redirection, 4 simulations JS du pont, tests PHP
+existants, 20 tests Java catalogue/ticket, syntaxe PHP/JS/Java. SDK Android et
+MySQL réel non testés ; validation visuelle native sur téléphone à faire.
