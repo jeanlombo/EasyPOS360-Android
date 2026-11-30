@@ -25,6 +25,8 @@ jobs:
         run: bash checks/test-ticket.sh
       - name: Tester le catalogue local
         run: bash checks/test-catalog.sh
+      - name: Tester les quantites du panier
+        run: bash checks/test-sale.sh
       - name: Compiler APK pilote
         run: gradle --no-daemon assembleDebug
       - name: Verifier la version compilee
@@ -35,11 +37,11 @@ jobs:
           AAPT="${ANDROID_HOME}/build-tools/35.0.0/aapt"
           INFO="$("$AAPT" dump badging "$APK")"
           echo "$INFO" | grep '^package:'
-          echo "$INFO" | grep '^package:' | grep -F "name='com.acg.easypos360'" | grep -F "versionCode='14'" | grep -F "versionName='1.0.1-pilote'"
+          echo "$INFO" | grep '^package:' | grep -F "name='com.acg.easypos360'" | grep -F "versionCode='15'" | grep -F "versionName='1.0.2-pilote'"
       - name: Nommer APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk EasyPOS360-V1.0.1-pilote-debug.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk EasyPOS360-V1.0.2-pilote-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: EasyPOS360-V1.0.1-pilote-APK
-          path: EasyPOS360-V1.0.1-pilote-debug.apk
+          name: EasyPOS360-V1.0.2-pilote-APK
+          path: EasyPOS360-V1.0.2-pilote-debug.apk
           if-no-files-found: error
