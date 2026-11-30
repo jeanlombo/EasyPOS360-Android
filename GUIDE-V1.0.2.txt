@@ -1,0 +1,36 @@
+EASYPOS 360 — JdeL SARL — V1.0.2 PILOTE
+Nouvelle interface Android de vente (caisse simple SQLite).
+
+AVANT MISE A JOUR : clôturer et synchroniser toute journée active ;
+confirmer les anciens paniers. Ne jamais effacer les données ou désinstaller
+une application qui contient des opérations non synchronisées.
+
+Serveur : conserver le correctif Web V1.0.1. Aucune migration SQL.
+Le marqueur de protocole WebView V1.0.1 est volontairement conservé pour
+la compatibilité avec le serveur ; la version Android réelle est 1.0.2-pilote,
+versionCode 15. Identifiant Android inchangé : com.acg.easypos360.
+
+GitHub : remplacer app/, checks/ et .github/workflows/build-apk.yml.
+Le dossier .github est masqué : vérifier sa mise à jour séparément.
+Vérifier app/build.gradle : versionCode 15 et versionName '1.0.2-pilote'.
+Artefact : EasyPOS360-V1.0.2-pilote-APK.
+Fichier : EasyPOS360-V1.0.2-pilote-debug.apk.
+Le workflow vérifie ces versions dans l'APK compilée avant publication.
+
+TEST : ouvrir une journée comme d'habitude avec Internet. Puis couper le réseau.
+Sur la caisse native : rechercher Coca-Cola, + trois fois ; Eau minérale, + deux fois.
+Le total doit afficher 4 USD aux prix de démonstration. Dans Panier, retirer une
+unité d'eau : 3.50 USD, puis + : 4 USD. Toucher le nombre pour modifier directement
+la quantité ; vérifier le refus d'une quantité supérieure au stock. Encaisser,
+confirmer les espèces reçues, contrôler le ticket et le stock. Rapport X, puis
+Autres > Terminer mon shift (X) si remise de caisse. Rapport Z pour la journée.
+Synchroniser depuis l'accueil Android après reconnexion. Vérifier sur le serveur.
+
+Les rapports, la synchronisation, les réservations et la base SQLite existants
+sont conservés. Le changement d'adresse IP n'est pas corrigé dans cette mise à jour.
+Le panier en cours avant encaissement reste temporaire en mémoire ; les ventes
+encaissées restent dans SQLite. Ne pas changer d'adresse pendant une journée.
+
+Tests exécutés : 12 panier, 12 tickets, 8 catalogue, analyse syntaxique Java.
+Le SDK Android n'étant pas disponible ici, compilation GitHub et rendu sur le
+terminal restent à vérifier. Les anciens guides présents sont historiques.
